@@ -1,5 +1,4 @@
-
-name: Build JARVIS Offline Knowledge APK
+name: Build JARVIS Fixed APK
 
 on:
   workflow_dispatch:
@@ -14,48 +13,58 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept Android licenses
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-
       - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Install SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-34"
+          sdkmanager "build-tools;34.0.0"
+
+      - name: Extract original project
+        run: |
+          unzip -o jarvis-offline-knowledge-upgrade.zip -d .
+          test -f jarvis_work/settings.gradle
+          test -f jarvis_work/app/build.gradle
+
+      - name: Extract Liquid Glass Offline Patch
+        run: |
+          unzip -o JARVIS-Liquid-Glass-Offline-Patch.zip -d patch
+          find patch -maxdepth 4 -type f
+
+      - name: Apply patch
+        run: |
+          if [ -f patch/app/src/main/assets/index.html ]; then
+            cp patch/app/src/main/assets/index.html \
+              jarvis_work/app/src/main/assets/index.html
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Extract JARVIS project
-        run: |
-          unzip -o jarvis-offline-knowledge-upgrade.zip -d .
-          test -f jarvis_work/settings.gradle
-          test -f jarvis_work/app/build.gradle
-
       - name: Build APK
-        run: gradle --no-daemon -p jarvis_work assembleDebug
+        run: |
+          gradle --no-daemon -p jarvis_work assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Offline-Knowledge-APK
+          name: JARVIS-Fixed-APK
           path: jarvis_work/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          
